@@ -26,6 +26,7 @@ hiddenimports = [
     "breast_ultrasound.compat",
     "breast_ultrasound.dataset",
     "breast_ultrasound.nrrd_reader",
+    "breast_ultrasound.report_pdf",
     "breast_cancer_v2.pipeline",
     "breast_cancer_v2.config",
     "breast_cancer_v2",

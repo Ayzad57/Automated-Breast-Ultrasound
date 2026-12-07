@@ -8,6 +8,7 @@ fine-tuned 3D ResNet classification.
 """
 import os
 import sys
+from datetime import datetime
 
 import numpy as np
 
@@ -144,6 +145,29 @@ QLabel#titleLine {{ color: {TEXT}; font-size: 12px; font-weight: 700; background
 QLabel#noScan {{ color: {MUTED}; font-size: 13px; background: transparent; }}
 QLabel#skeleton {{
     background: {CARD_2}; border-radius: 6px; min-height: 10px;
+}}
+QMessageBox, QMessageBox QWidget {{
+    background-color: {CARD};
+    color: {TEXT};
+}}
+QMessageBox QLabel {{
+    background-color: {CARD};
+    color: {TEXT};
+    font-size: 13px;
+}}
+QMessageBox QPushButton {{
+    background-color: {CARD_2};
+    color: {TEXT};
+    border: 1px solid {BORDER};
+    border-radius: 8px;
+    padding: 8px 16px;
+    min-width: 80px;
+    font-weight: 700;
+}}
+QMessageBox QPushButton:hover {{
+    background-color: {ROSE_LIGHT};
+    color: {ROSE};
+    border: 1px solid {ROSE};
 }}
 """
 
@@ -629,6 +653,23 @@ class ScanViewer(QFrame):
         if len(ScanViewer._pm_cache) > 200:
             ScanViewer._pm_cache.clear()
         return pm
+
+    def export_report_images(self):
+        """Unmasked and masked pixmaps for each plane at the current slices."""
+        out = {}
+        if not self.loaded or self.volume is None:
+            return out
+        for key in ("axial", "coronal", "sagittal"):
+            img, m = self._slice_2d(key)
+            overlay = m if (m is not None and np.any(m)) else None
+            dim = {"axial": 0, "coronal": 1, "sagittal": 2}[key]
+            out[key] = {
+                "unmasked": QPixmap(self._plane_pixmap(key, img, None)),
+                "masked": QPixmap(self._plane_pixmap(key, img, overlay)),
+                "slice": int(self.slices[key]),
+                "n": int(self.volume.shape[dim]),
+            }
+        return out
 
 # ------------------------------------------------------------------ widgets
 class DonutWidget(QWidget):
@@ -1180,25 +1221,36 @@ class MainWindow(QMainWindow):
                 f"{box[4]} · {box[2]} · {box[0]}")
         self.btn_pdf.setEnabled(True)
         self.btn_send.setEnabled(True)
+        result["generated_at"] = datetime.now()
+        result["slices"] = dict(self.viewer.slices)
 
     def download_pdf(self):
         if not self.analysis:
             QMessageBox.information(self, "MammoScan", "Run an analysis first to generate a report.")
             return
-        a = self.analysis
+        default = (self.case_name or "ultrasound") + "_report.pdf"
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save report", self.case_name + "_report.txt", "Text report (*.txt)")
-        if path:
-            conf = max(a["probs"].values())
-            box = a["box"]
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(f"MammoScan AI Report\nCase: {self.case_name}\n"
-                        f"Result: {a['pred']} (confidence {int(conf * 100)}%)\n"
-                        f"Tumour voxels: {a['voxels']:,}\n"
-                        f"Bounding box: {box}\n"
-                        f"Findings: {a['findings']}\n"
-                        f"Next step: Radiologist review required.\n")
-            QMessageBox.information(self, "MammoScan", f"Report saved to:\n{path}")
+            self, "Save report", default, "PDF report (*.pdf)")
+        if not path:
+            return
+        if not path.lower().endswith(".pdf"):
+            path += ".pdf"
+        try:
+            from breast_ultrasound.report_pdf import write_analysis_pdf
+            vol = getattr(self, "_ai_image", None)
+            write_analysis_pdf(
+                path,
+                case_name=self.case_name,
+                source_path=getattr(self.drop_zone, "_filename", None),
+                volume_shape=None if vol is None else tuple(vol.shape),
+                analysis=self.analysis,
+                plane_images=self.viewer.export_report_images(),
+                generated_at=self.analysis.get("generated_at"),
+            )
+        except Exception as e:
+            QMessageBox.critical(self, "MammoScan", f"Could not save PDF:\n{e}")
+            return
+        QMessageBox.information(self, "MammoScan", f"Report saved to:\n{path}")
 
     def send_radiologist(self):
         if not self.analysis:
@@ -1235,9 +1287,11 @@ def apply_light_palette(app):
         (QPalette.Base, CARD), (QPalette.AlternateBase, BG),
         (QPalette.Text, TEXT), (QPalette.PlaceholderText, MUTED),
         (QPalette.Button, CARD), (QPalette.ButtonText, TEXT),
-        (QPalette.ToolTipBase, TEXT), (QPalette.ToolTipText, CARD),
+        (QPalette.ToolTipBase, CARD), (QPalette.ToolTipText, TEXT),
         (QPalette.Highlight, ROSE), (QPalette.HighlightedText, CARD),
-        (QPalette.ButtonText, TEXT), (QPalette.WindowText, TEXT),
+        (QPalette.Light, CARD), (QPalette.Midlight, CARD_2),
+        (QPalette.Mid, BORDER), (QPalette.Dark, MUTED),
+        (QPalette.Shadow, TEXT),
     ):
         pal.setColor(role, QColor(color))
     app.setPalette(pal)
