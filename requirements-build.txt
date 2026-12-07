@@ -1,0 +1,5 @@
+# Build-time dependencies for packaging Automated Breast Ultrasound into a
+# standalone Windows executable. Runtime dependencies (torch, monai, PySide6,
+# numpy, scipy, SimpleITK-shimmed pipeline) must already be installed; see
+# Breast_Cancer_AI_Hybrid_Finetuned/requirements.txt for the AI stack.
+pyinstaller>=6.0
