@@ -1,3 +1,6 @@
 # Packaged app exceeds GitHub's 100 MB file limit.
 # Share dist/BreastUltrasound.exe as a GitHub Release asset instead.
 dist/
+
+# PyInstaller intermediates. Recreated by build.bat.
+build/
